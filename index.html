@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+  <meta charset="UTF-8">
+  <title>The Cage</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #fff;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    canvas {
+      background: #000;
+      border: 4px solid #333;
+      border-radius: 12px;
+      display: none;
+    }
+    #info {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      color: white;
+      display: none;
+    }
+    #credit-fixed {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      font-size: 16px;
+      color: #ccc;
+    }
+    #menu {
+      text-align: center;
+    }
+    #title {
+      font-size: 48px;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+    #credit {
+      font-size: 14px;
+      margin-bottom: 20px;
+      color: #ccc;
+    }
+    #rules {
+      font-size: 16px;
+      margin: 15px auto;
+      max-width: 500px;
+      color: #ddd;
+    }
+    button {
+      font-size: 20px;
+      padding: 10px 20px;
+      margin: 10px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      background: #444;
+      color: #fff;
+      transition: background 0.3s;
+    }
+    button:hover {
+      background: #666;
+    }
+  </style>
+</head>
+<body>
+  <!-- מסך פתיחה -->
+  <div id="menu">
+    <div id="title">The Cage</div>
+    <div id="credit">by Brendon Biniashvili</div>
+    <div id="rules">
+      🔹 שחקן כחול – מקש <b>A</b><br>
+      🔹 שחקן אדום – מקש <b>חץ שמאלה ←</b><br><br>
+      מטרת המשחק: לדחוף את היריב אל מחוץ לזירה.<br>
+      כשנפגשים – מתחיל קרב דחיפות!<br>
+      צריך להספים את הכפתור שלך כדי לצבור כוח ולנצח.
+    </div>
+    <button id="startBtn">Start</button>
+    <button id="exitBtn">Exit</button>
+  </div>
+
+  <!-- HUD -->
+  <div id="info">סבב 1 מתוך 3 | כחול: 0 - אדום: 0</div>
+  <div id="credit-fixed">by Brendon Biniashvili</div>
+
+  <!-- קנבס -->
+  <canvas id="gameCanvas" width="800" height="400"></canvas>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const info = document.getElementById("info");
+    const menu = document.getElementById("menu");
+    const startBtn = document.getElementById("startBtn");
+    const exitBtn = document.getElementById("exitBtn");
+
+    const arena = { width: canvas.width, height: canvas.height };
+    const playerSize = { w: 50, h: 100 };
+
+    let round = 1;
+    let score = { red: 0, blue: 0 };
+    let pushingBattle = false;
+    let gameStarted = false;
+
+    class Player {
+      constructor(x, color) {
+        this.x = x;
+        this.y = arena.height - playerSize.h - 20;
+        this.color = color;
+        this.pushPower = 0;
+      }
+
+      draw(shortColor) {
+        // שורט
+        ctx.fillStyle = shortColor;
+        ctx.fillRect(this.x, this.y + 60, playerSize.w, 20);
+        // גוף
+        ctx.fillStyle = "#ffe0bd";
+        ctx.fillRect(this.x, this.y + 20, playerSize.w, 40);
+        // ראש
+        ctx.beginPath();
+        ctx.arc(this.x + playerSize.w / 2, this.y, 20, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffe0bd";
+        ctx.fill();
+      }
+    }
+
+    const red = new Player(arena.width - 150, "red");
+    const blue = new Player(100, "blue");
+
+    function resetPositions() {
+      red.x = arena.width - 150;
+      blue.x = 100;
+      pushingBattle = false;
+      red.pushPower = 0;
+      blue.pushPower = 0;
+    }
+
+    function nextRound(winner) {
+      if (winner === "red") score.red++;
+      if (winner === "blue") score.blue++;
+
+      if (score.red === 2 || score.blue === 2 || round >= 3) {
+        let champ =
+          score.red > score.blue ? "האדום" :
+          score.blue > score.red ? "הכחול" : "תיקו";
+        alert("המשחק נגמר! המנצח: " + champ);
+        score.red = 0;
+        score.blue = 0;
+        round = 1;
+      } else {
+        round++;
+      }
+      resetPositions();
+      updateInfo();
+    }
+
+    function updateInfo() {
+      info.textContent = `סבב ${round} מתוך 3 | כחול: ${score.blue} - אדום: ${score.red}`;
+    }
+
+    function update() {
+      if (!pushingBattle) {
+        if (red.x <= blue.x + playerSize.w) {
+          pushingBattle = true;
+          // נעילה ראשונית – שלא יחלפו אחד דרך השני
+          red.x = blue.x + playerSize.w;
+        }
+      } else {
+        // חישוב דחיפות רק לפי כוח יחסי
+        const totalForce = blue.pushPower - red.pushPower;
+
+        red.x += totalForce * 0.1;
+        blue.x += totalForce * 0.1;
+
+        // בדיקה לנפילה
+        if (red.x + playerSize.w >= arena.width) {
+          nextRound("blue");
+        }
+        if (blue.x <= 0) {
+          nextRound("red");
+        }
+
+        // ירידת כוח הדרגתית
+        red.pushPower *= 0.9;
+        blue.pushPower *= 0.9;
+      }
+    }
+
+    // --- זירה משודרגת ---
+    function drawArena() {
+      ctx.clearRect(0, 0, arena.width, arena.height);
+
+      // רקע קהל כהה
+      let crowdGradient = ctx.createLinearGradient(0, 0, 0, arena.height / 2);
+      crowdGradient.addColorStop(0, "#000");
+      crowdGradient.addColorStop(1, "#222");
+      ctx.fillStyle = crowdGradient;
+      ctx.fillRect(0, 0, arena.width, arena.height);
+
+      // פלאשים בקהל
+      for (let i = 0; i < 50; i++) {
+        let x = Math.random() * arena.width;
+        let y = Math.random() * (arena.height / 2);
+        ctx.fillStyle = Math.random() > 0.98 ? "white" : "#222";
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      // רצפה עם גרדיאנט אור
+      let floorGradient = ctx.createLinearGradient(0, arena.height - 150, 0, arena.height);
+      floorGradient.addColorStop(0, "#444");
+      floorGradient.addColorStop(1, "#111");
+      ctx.fillStyle = floorGradient;
+      ctx.fillRect(0, arena.height - 150, arena.width, 150);
+
+      // גבולות אדומים בקצוות
+      ctx.fillStyle = "red";
+      ctx.fillRect(0, arena.height - 150, 10, 150);
+      ctx.fillRect(arena.width - 10, arena.height - 150, 10, 150);
+
+      // רשת כלוב
+      ctx.strokeStyle = "#555";
+      ctx.lineWidth = 1;
+      for (let i = 0; i < arena.width; i += 20) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i - arena.height, arena.height);
+        ctx.stroke();
+      }
+      for (let i = 0; i < arena.width; i += 20) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + arena.height, arena.height);
+        ctx.stroke();
+      }
+    }
+
+    function draw() {
+      drawArena();
+      red.draw("red");
+      blue.draw("blue");
+    }
+
+    function gameLoop() {
+      if (gameStarted) {
+        update();
+        draw();
+      }
+      requestAnimationFrame(gameLoop);
+    }
+
+    // ---- שליטה מתוקנת ----
+    document.addEventListener("keydown", (e) => {
+      if (!gameStarted) return;
+
+      if (!pushingBattle) {
+        if (e.code === "KeyA") {
+          blue.x += 10;
+        }
+        if (e.code === "ArrowLeft") {
+          red.x -= 10;
+        }
+      } else {
+        if (e.code === "KeyA") {
+          blue.pushPower += 5;
+        }
+        if (e.code === "ArrowLeft") {
+          red.pushPower += 5;
+        }
+      }
+    });
+
+    startBtn.addEventListener("click", () => {
+      menu.style.display = "none";
+      canvas.style.display = "block";
+      info.style.display = "block";
+      gameStarted = true;
+      resetPositions();
+      updateInfo();
+    });
+
+    exitBtn.addEventListener("click", () => {
+      alert("יציאה מהמשחק.");
+      window.close();
+    });
+
+    gameLoop();
+  </script>
+</body>
+</html>
